@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* VOICE everyday classroom tool, calm and quick to read from the back of the room
+   IDEA a row of mini whiteboards on a marker tray: each board can replay its own working
+   PICTURE the boards themselves, filling the screen, one already looping a worked sum
+   COLOUR white paper, cool grey tray, marker black, blue, red, green; blue marks looping
+   TYPE Atkinson Hyperlegible throughout
+   LAYOUT toolbar strip on top, boards side by side; stacked on a phone */
+:root{color-scheme:light dark;--bg:light-dark(#e6eaef,#14171c);--tray:light-dark(#ffffff,#1e232a);--ink:light-dark(#16181c,#eef1f5);--mute:light-dark(#5b6470,#9aa4b1);--line:light-dark(#cfd6df,#343b46);--acc:#1f5fd6;--paper:#fdfdfb;--rule:#d6e2f1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px max(12px,env(safe-area-inset-left));background:var(--tray);border-bottom:1px solid var(--line)}
+.bar h1{font-size:19px;margin:0 6px 0 0;letter-spacing:-.01em}
+.grp{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px}
+.btn{min-height:40px;min-width:40px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:var(--tray);cursor:pointer;white-space:nowrap;font-size:15px}
+.grp .btn{border-color:transparent}
+.btn:hover{border-color:var(--mute)}
+.btn:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.btn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.4;cursor:default}
+.sw{display:grid;place-items:center;padding:0}
+.sw i{display:block;width:22px;height:22px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px var(--tray),0 0 0 3px var(--line)}
+.sw[aria-pressed=true]{background:var(--tray);border-color:var(--ink)}
+.sz i{display:block;border-radius:50%;background:currentColor}
+.sz[aria-pressed=true] i{background:#fff}
+.office .hide-office{display:none}
+</style>
+<header class="bar">
+  <h1 class="hide-office">Loop Board</h1>
+  <div class="grp" role="group" aria-label="Pen colour">
+    <button class="btn sw" id="c0" data-c="0" aria-label="Black" aria-pressed="true" style="--c:#16181c"><i></i></button>
+    <button class="btn sw" id="c1" data-c="1" aria-label="Blue" aria-pressed="false" style="--c:#1f5fd6"><i></i></button>
+    <button class="btn sw" id="c2" data-c="2" aria-label="Red" aria-pressed="false" style="--c:#d7263d"><i></i></button>
+    <button class="btn sw" id="c3" data-c="3" aria-label="Green" aria-pressed="false" style="--c:#16804a"><i></i></button>
+  </div>
+  <div class="grp" role="group" aria-label="Pen size">
+    <button class="btn sz" id="s0" data-s="0" aria-label="Thin" aria-pressed="false"><i style="width:5px;height:5px"></i></button>
+    <button class="btn sz" id="s1" data-s="1" aria-label="Medium" aria-pressed="true"><i style="width:9px;height:9px"></i></button>
+    <button class="btn sz" id="s2" data-s="2" aria-label="Thick" aria-pressed="false"><i style="width:14px;height:14px"></i></button>
+  </div>
+  <button class="btn" id="erase" aria-pressed="false">Eraser</button>
+  <button class="btn" id="ghost" aria-pressed="true" title="Show the finished working faintly while a board loops">Ghost</button>
+  <button class="btn" id="paper" aria-label="Paper style">Grid</button>
+  <button class="btn" id="add">+ Board</button>
+  <button class="btn" id="rm">− Board</button>
+  <button class="btn hide-office" id="fs" hidden>Full screen</button>
+</header>
+
+<style>
+#boards{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:10px;padding:10px max(10px,env(safe-area-inset-left))}
+#boards.stack{grid-auto-rows:minmax(320px,62svh);overflow-y:auto}
+.board{display:grid;grid-template-rows:auto minmax(0,1fr);border-radius:12px;overflow:hidden;background:var(--paper);border:1px solid var(--line);box-shadow:0 1px 0 var(--line)}
+.board.loop{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+.bh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 6px;background:var(--tray);border-bottom:1px solid var(--line)}
+.bh b{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:var(--ink);color:var(--tray);font-size:15px}
+.board.loop .bh b{background:var(--acc);color:#fff}
+.st{flex:1;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bh .btn{min-height:36px;padding:0 9px;font-size:14px}
+.cv{position:relative;touch-action:none;cursor:crosshair}
+.cv canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.cv .gh{opacity:.18;pointer-events:none}
+.cv .gh[hidden]{display:none}
+.p-grid{background-image:linear-gradient(var(--rule) 1px,transparent 1px),linear-gradient(90deg,var(--rule) 1px,transparent 1px);background-size:28px 28px;background-position:-1px -1px}
+.p-lines{background-image:linear-gradient(transparent 33px,var(--rule) 33px,var(--rule) 34px);background-size:100% 34px}
+.hint{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:#8a93a0;font-size:18px;pointer-events:none}
+.hint[hidden]{display:none}
+.msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#16181c;color:#fff;padding:7px 12px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.msg.on{opacity:1}
+.prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--acc);transform-origin:left;transform:scaleX(0)}
+.note{margin:0;padding:6px 14px 10px;font-size:13px;color:var(--mute)}
+</style>
+<main id="boards" aria-label="Boards"></main>
+<p class="note" id="note" hidden>Board A is playing a sample loop. Press Clear on it to record your own working.</p>
+
+<script>
+{
+const OFFICE = new URLSearchParams(location.search).get('host') === 'office';
+const KEY = 'loopboard.v1', GAP = 800, HOLD = 2500, MAXB = 4;
+const COLORS = ['#16181c', '#1f5fd6', '#d7263d', '#16804a'];
+const SIZES = [2.5, 5, 9];
+const SPEEDS = [1, 1.5, 2, 3];
+const PAPERS = ['grid', 'lines', 'plain'];
+const LABELS = 'ABCD';
+const boardsEl = document.getElementById('boards');
+let state = null, views = [], sawPen = false, officeReady = false, raf = 0, lastBoard = 0, saveT = 0;
+
+const blank = () => ({ strokes: [], refW: 0, refH: 0, loop: false, speed: 1 });
+const endT = st => st.p[st.p.length - 2];
+const dur = b => b.strokes.reduce((d, st) => Math.max(d, endT(st)), 0);
+const scaleOf = (b, v) => b.refW ? Math.min(v.W / b.refW, v.H / b.refH) : 1;
+
+/* ---------- sample: a worked column addition, written stroke by stroke ---------- */
+const ell = Array.from({ length: 25 }, (_, k) => { const a = -Math.PI / 2 - k / 24 * 2 * Math.PI; return [0.45 + 0.36 * Math.cos(a), 0.75 + 0.72 * Math.sin(a)]; });
+const G = {
+  '0': [ell],
+  '1': [['L', [0.25, 0.3], [0.55, 0], [0.55, 1.5]]],
+  '2': [[[0.08, 0.35], [0.2, 0.08], [0.45, 0], [0.72, 0.12], [0.78, 0.42], [0.55, 0.82], [0.08, 1.48]], ['L', [0.08, 1.48], [0.85, 1.48]]],
+  '3': [[[0.1, 0.15], [0.42, 0], [0.74, 0.16], [0.72, 0.52], [0.4, 0.7], [0.78, 0.88], [0.84, 1.22], [0.5, 1.5], [0.1, 1.36]]],
+  '4': [['L', [0.62, 0], [0.05, 1.0], [0.88, 1.0]], ['L', [0.62, 0.45], [0.62, 1.5]]],
+  '5': [['L', [0.8, 0], [0.18, 0], [0.12, 0.62]], [[0.12, 0.62], [0.5, 0.55], [0.8, 0.8], [0.8, 1.24], [0.45, 1.5], [0.1, 1.36]]],
+  '6': [[[0.75, 0.05], [0.4, 0.12], [0.15, 0.55], [0.12, 1.12], [0.38, 1.5], [0.72, 1.38], [0.8, 1.05], [0.5, 0.82], [0.16, 1.0]]],
+  '7': [['L', [0.05, 0], [0.85, 0], [0.35, 1.5]]],
+  '8': [[[0.45, 0.7], [0.16, 0.5], [0.2, 0.14], [0.45, 0], [0.7, 0.14], [0.74, 0.5], [0.45, 0.7], [0.12, 0.96], [0.12, 1.3], [0.45, 1.5], [0.8, 1.3], [0.8, 0.96], [0.45, 0.7]]],
+  '9': [[[0.8, 0.45], [0.5, 0.7], [0.16, 0.5], [0.2, 0.1], [0.5, 0], [0.8, 0.2], [0.8, 0.6], [0.7, 1.5]]],
+  '+': [['L', [0.08, 0.75], [0.92, 0.75]], ['L', [0.5, 0.33], [0.5, 1.17]]],
+  '_': [['L', [0, 0], [5, 0]]]
+};
+function cr(pts) {
+  if (pts.length < 3) return pts;
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    for (let s = 0; s < 6; s++) {
+      const t = s / 6, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map(d => 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3)));
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+function sample() {
+  const b = blank(); b.refW = 600; b.refH = 450;
+  const items = [['3', 230, 75, 1, 0, 0], ['8', 310, 75, 1, 0, 450], ['+', 140, 185, 1, 0, 900], ['4', 230, 185, 1, 0, 450], ['7', 310, 185, 1, 0, 450], ['_', 140, 295, 1, 0, 700], ['5', 310, 320, 1, 1, 1300], ['1', 248, 22, 0.5, 2, 700], ['8', 230, 320, 1, 1, 800]];
+  let t = 0, k = 0;
+  for (const [g, gx, gy, sc, ci, gap] of items) {
+    t += gap;
+    for (const raw of G[g]) {
+      const lin = raw[0] === 'L', pts0 = (lin ? raw.slice(1) : raw).map(([x, y]) => [gx + x * 55 * sc, gy + y * 56.7 * sc]);
+      const pts = lin ? pts0 : cr(pts0), p = [];
+      let prev = null;
+      for (const q of pts) {
+        const n = prev ? Math.max(1, Math.ceil(Math.hypot(q[0] - prev[0], q[1] - prev[1]) / 4)) : 1;
+        for (let j = 1; j <= n; j++) {
+          const x = prev ? prev[0] + (q[0] - prev[0]) * j / n : q[0], y = prev ? prev[1] + (q[1] - prev[1]) * j / n : q[1];
+          if (p.length) t += Math.hypot(x - p[p.length - 4], y - p[p.length - 3]) * 1.7;
+          p.push(+x.toFixed(1), +y.toFixed(1), Math.round(t), +(0.5 + 0.1 * Math.sin(k++ * 0.3)).toFixed(2));
+        }
+        prev = q;
+      }
+      b.strokes.push({ c: COLORS[ci], w: sc < 1 ? 4 : 5, e: 0, p });
+      t += 160;
+    }
+  }
+  b.loop = true;
+  return b;
+}
+
+/* ---------- drawing ---------- */
+function begin(ctx, st) {
+  ctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = ctx.fillStyle = st.c; ctx.lineCap = ctx.lineJoin = 'round';
+}
+function seg(ctx, st, i, s) {
+  const p = st.p, j = i * 4;
+  if (i === 0) { ctx.beginPath(); ctx.arc(p[0] * s, p[1] * s, st.w * s * (0.4 + 1.2 * p[3]) / 2, 0, 7); ctx.fill(); return; }
+  ctx.lineWidth = st.w * s * (0.4 + 0.6 * (p[j + 3] + p[j - 1]));
+  ctx.beginPath(); ctx.moveTo(p[j - 4] * s, p[j - 3] * s); ctx.lineTo(p[j] * s, p[j + 1] * s); ctx.stroke();
+}
+function drawStroke(ctx, st, s, upto = Infinity) {
+  const n = st.p.length / 4;
+  if (!n || st.p[2] > upto) return;
+  begin(ctx, st);
+  if (n === 1) seg(ctx, st, 0, s);
+  for (let i = 1; i < n && st.p[i * 4 + 2] <= upto; i++) seg(ctx, st, i, s);
+  ctx.globalCompositeOperation = 'source-over';
+}
+function redraw(i) {
+  const b = state.boards[i], v = views[i]; if (!v || !v.W) return;
+  v.ctx.clearRect(0, 0, v.W, v.H);
+  const s = scaleOf(b, v);
+  for (const st of b.strokes) drawStroke(v.ctx, st, s);
+}
+function rebuildCache(i) {
+  const b = state.boards[i], v = views[i], s = scaleOf(b, v);
+  v.cctx.clearRect(0, 0, v.W, v.H);
+  for (let k = 0; k < v.play.k; k++) drawStroke(v.cctx, b.strokes[k], s);
+}
+function frame(now) {
+  let any = false;
+  state.boards.forEach((b, i) => {
+    const v = views[i];
+    if (!b.loop || !v || !v.play || !v.W) return;
+    any = true;
+    let t = (now - v.play.start) * b.speed;
+    if (t > v.play.D + HOLD) { v.play.start = now; v.play.k = 0; v.cctx.clearRect(0, 0, v.W, v.H); t = 0; }
+    const s = scaleOf(b, v);
+    while (v.play.k < b.strokes.length && endT(b.strokes[v.play.k]) <= t) drawStroke(v.cctx, b.strokes[v.play.k++], s);
+    v.ctx.clearRect(0, 0, v.W, v.H);
+    v.ctx.drawImage(v.cache, 0, 0, v.W, v.H);
+    if (v.play.k < b.strokes.length) drawStroke(v.ctx, b.strokes[v.play.k], s, t);
+    v.prog.style.transform = `scaleX(${Math.min(1, t / v.play.D)})`;
+  });
+  raf = any ? requestAnimationFrame(frame) : 0;
+}
+function ghost(i) {
+  const b = state.boards[i], v = views[i]; if (!v) return;
+  const on = b.loop && state.ghost && b.strokes.length > 0;
+  v.gh.hidden = !on;
+  if (!on || !v.W) return;
+  v.gctx.clearRect(0, 0, v.W, v.H);
+  const s = scaleOf(b, v);
+  for (const st of b.strokes) drawStroke(v.gctx, st, s);
+}
+const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+
+/* ---------- board actions ---------- */
+function setLoop(i, on) {
+  const b = state.boards[i], v = views[i];
+  if (on && !b.strokes.length) return;
+  b.loop = on;
+  if (on) { v.play = { start: performance.now(), k: 0, D: dur(b) }; if (v.W) v.cctx.clearRect(0, 0, v.W, v.H); kick(); }
+  else { v.play = null; v.prog.style.transform = 'scaleX(0)'; redraw(i); }
+  ghost(i); head(i); save();
+}
+function undo(i) {
+  const b = state.boards[i], v = views[i];
+  if (b.loop || v.cur || !b.strokes.length) return;
+  b.strokes.pop(); v.tl = dur(b);
+  if (!b.strokes.length) b.refW = b.refH = 0;
+  redraw(i); head(i); save();
+}
+function clearBoard(i) {
+  const b = state.boards[i], v = views[i];
+  if (b.loop) setLoop(i, false);
+  b.strokes = []; b.refW = b.refH = 0; v.tl = 0; v.cur = null;
+  if (i === 0) state.sample = false;
+  redraw(i); head(i); note(); save();
+}
+function cycleSpeed(i) {
+  const b = state.boards[i], v = views[i], now = performance.now();
+  const ns = SPEEDS[(SPEEDS.indexOf(b.speed) + 1) % SPEEDS.length];
+  if (v.play) v.play.start = now - (now - v.play.start) * b.speed / ns;
+  b.speed = ns; head(i); save();
+}
+function msg(i, text) {
+  const m = views[i].msg; m.textContent = text; m.classList.add('on');
+  clearTimeout(m._t); m._t = setTimeout(() => m.classList.remove('on'), 1600);
+}
+function head(i) {
+  const b = state.boards[i], v = views[i], n = b.strokes.length, secs = dur(b) / 1000 / b.speed;
+  const len = secs < 10 ? secs.toFixed(1) : Math.round(secs);
+  v.el.classList.toggle('loop', b.loop);
+  v.st.textContent = b.loop ? `Looping · ${len}s` : n ? `Recorded · ${len}s` : 'Ready';
+  v.loopB.textContent = b.loop ? 'Edit' : 'Loop';
+  v.loopB.setAttribute('aria-pressed', b.loop);
+  v.loopB.disabled = !n;
+  v.undoB.disabled = b.loop || !n;
+  v.spdB.textContent = b.speed + '×';
+  v.hint.hidden = !!n;
+}
+function note() { document.getElementById('note').hidden = !(state.sample && !OFFICE); }
+
+/* ---------- pointer input ---------- */
+function down(e, i) {
+  if (e.pointerType === 'pen') sawPen = true;
+  else if (e.pointerType === 'touch' && sawPen) return;
+  const b = state.boards[i], v = views[i];
+  lastBoard = i;
+  if (b.loop) { msg(i, 'Press Edit to write on this board'); return; }
+  if (v.cur || e.button > 0) return;
+  e.preventDefault();
+  try { v.cv.setPointerCapture(e.pointerId); } catch (err) {}
+  if (!b.strokes.length) { b.refW = v.W; b.refH = v.H; v.tl = 0; if (i === 0) { state.sample = false; note(); } }
+  const now = e.timeStamp || performance.now();
+  const base = b.strokes.length ? v.tl + Math.min(now - v.lastReal, GAP) : 0;
+  const st = { c: COLORS[state.color], w: state.erase ? SIZES[state.size] * 4 : SIZES[state.size], e: state.erase ? 1 : 0, p: [] };
+  v.cur = { st, id: e.pointerId, base, t0: now, rect: v.cv.getBoundingClientRect() };
+  b.strokes.push(st);
+  v.hint.hidden = true;
+  add(e, i);
+}
+function add(e, i) {
+  const b = state.boards[i], v = views[i], c = v.cur;
+  if (!c || e.pointerId !== c.id) return;
+  const s = scaleOf(b, v), p = c.st.p;
+  let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  if (!evs.length) evs = [e];
+  for (const ev of evs) {
+    const x = +((ev.clientX - c.rect.left) / s).toFixed(1), y = +((ev.clientY - c.rect.top) / s).toFixed(1);
+    if (p.length && x === p[p.length - 4] && y === p[p.length - 3]) continue;
+    const t = Math.max(p.length ? p[p.length - 2] : 0, Math.round(c.base + (ev.timeStamp || performance.now()) - c.t0));
+    const pr = ev.pointerType === 'pen' ? +(ev.pressure || 0.5).toFixed(2) : 0.5;
+    p.push(x, y, t, pr);
+    begin(v.ctx, c.st); seg(v.ctx, c.st, p.length / 4 - 1, s); v.ctx.globalCompositeOperation = 'source-over';
+  }
+}
+function up(e, i) {
+  const b = state.boards[i], v = views[i];
+  if (!v.cur || e.pointerId !== v.cur.id) return;
+  add(e, i);
+  v.tl = endT(v.cur.st); v.lastReal = e.timeStamp || performance.now(); v.cur = null;
+  head(i); save();
+}
+
+/* ---------- building the boards ---------- */
+function sizeView(i) {
+  const v = views[i]; if (!v) return;
+  const r = v.wrap.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  v.W = r.width; v.H = r.height;
+  for (const c of [v.cv, v.cache, v.gh]) { c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }
+  for (const c of [v.ctx, v.cctx, v.gctx]) c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ghost(i);
+  if (state.boards[i].loop && v.play) { rebuildCache(i); kick(); } else redraw(i);
+}
+function makeView(i) {
+  const el = boardsEl.children[i], cv = el.querySelector('.ink'), gh = el.querySelector('.gh'), cache = document.createElement('canvas');
+  const v = { el, cv, gh, cache, ctx: cv.getContext('2d'), gctx: gh.getContext('2d'), cctx: cache.getContext('2d'), wrap: el.querySelector('.cv'), st: el.querySelector('.st'), hint: el.querySelector('.hint'), msg: el.querySelector('.msg'), prog: el.querySelector('.prog'), loopB: el.querySelector('.lp'), spdB: el.querySelector('.sp'), undoB: el.querySelector('.un'), W: 0, H: 0, tl: dur(state.boards[i]), lastReal: 0, cur: null, play: null };
+  cv.addEventListener('pointerdown', e => down(e, i));
+  cv.addEventListener('pointermove', e => add(e, i));
+  cv.addEventListener('pointerup', e => up(e, i));
+  cv.addEventListener('pointercancel', e => up(e, i));
+  v.loopB.addEventListener('click', () => setLoop(i, !state.boards[i].loop));
+  v.spdB.addEventListener('click', () => cycleSpeed(i));
+  v.undoB.addEventListener('click', () => undo(i));
+  el.querySelector('.cl').addEventListener('click', () => clearBoard(i));
+  v.ro = new ResizeObserver(() => sizeView(i)); v.ro.observe(v.wrap);
+  return v;
+}
+function renderBoards() {
+  views.forEach(v => v.ro.disconnect());
+  boardsEl.innerHTML = state.boards.map((b, i) => `<section class="board" aria-label="Board ${LABELS[i]}">
+    <div class="bh"><b>${LABELS[i]}</b><span class="st"></span>
+      <button class="btn lp" aria-pressed="false">Loop</button><button class="btn sp" aria-label="Playback speed">1×</button>
+      <button class="btn un">Undo</button><button class="btn cl">Clear</button></div>
+    <div class="cv p-${state.paper}"><canvas class="gh" hidden></canvas><canvas class="ink"></canvas><p class="hint">Write here</p><div class="msg" role="status"></div><div class="prog"></div></div>
+  </section>`).join('');
+  views = state.boards.map((b, i) => makeView(i));
+  views.forEach((v, i) => { if (state.boards[i].loop) v.play = { start: performance.now(), k: 0, D: dur(state.boards[i]) }; head(i); });
+  layout(); tools(); note(); kick();
+}
+function layout() {
+  const n = state.boards.length, narrow = innerWidth < 600;
+  boardsEl.classList.toggle('stack', narrow);
+  boardsEl.style.setProperty('--cols', narrow ? 1 : n === 4 ? 2 : n);
+}
+function tools() {
+  document.querySelectorAll('[data-c]').forEach(bt => bt.setAttribute('aria-pressed', +bt.dataset.c === state.color && !state.erase));
+  document.querySelectorAll('[data-s]').forEach(bt => bt.setAttribute('aria-pressed', +bt.dataset.s === state.size));
+  document.getElementById('erase').setAttribute('aria-pressed', state.erase);
+  document.getElementById('ghost').setAttribute('aria-pressed', state.ghost);
+  document.getElementById('paper').textContent = state.paper[0].toUpperCase() + state.paper.slice(1);
+  document.getElementById('add').disabled = state.boards.length >= MAXB;
+  document.getElementById('rm').disabled = state.boards.length <= 1;
+}
+
+/* ---------- saving: inside the slide when in PowerPoint, in this browser otherwise ---------- */
+function save() { clearTimeout(saveT); saveT = setTimeout(doSave, 700); }
+function doSave() {
+  const data = JSON.stringify(state);
+  if (officeReady) { try { const s = Office.context.document.settings; s.set(KEY, data); s.saveAsync(() => {}); } catch (e) {} }
+  else if (!OFFICE) { try { localStorage.setItem(KEY, data); } catch (e) {} }
+}
+function load(raw, fallback) {
+  try { const d = JSON.parse(raw); if (d && Array.isArray(d.boards) && d.boards.length) return Object.assign(fallback(), d); } catch (e) {}
+  return fallback();
+}
+const fresh = () => ({ color: 0, size: 1, erase: false, ghost: true, paper: 'grid', sample: false, boards: [blank(), blank()] });
+const demo = () => Object.assign(fresh(), { sample: true, boards: [sample(), blank()] });
+
+/* ---------- toolbar ---------- */
+document.querySelectorAll('[data-c]').forEach(bt => bt.addEventListener('click', () => { state.color = +bt.dataset.c; state.erase = false; tools(); save(); }));
+document.querySelectorAll('[data-s]').forEach(bt => bt.addEventListener('click', () => { state.size = +bt.dataset.s; tools(); save(); }));
+document.getElementById('erase').addEventListener('click', () => { state.erase = !state.erase; tools(); });
+document.getElementById('ghost').addEventListener('click', () => { state.ghost = !state.ghost; views.forEach((v, i) => ghost(i)); tools(); save(); });
+document.getElementById('paper').addEventListener('click', () => {
+  state.paper = PAPERS[(PAPERS.indexOf(state.paper) + 1) % PAPERS.length];
+  views.forEach(v => { v.wrap.className = 'cv p-' + state.paper; });
+  tools(); save();
+});
+document.getElementById('add').addEventListener('click', () => { if (state.boards.length < MAXB) { state.boards.push(blank()); renderBoards(); save(); } });
+document.getElementById('rm').addEventListener('click', () => {
+  const i = state.boards.length - 1;
+  if (i < 1) return;
+  if (state.boards[i].strokes.length) { msg(i, `Clear board ${LABELS[i]} first`); return; }
+  state.boards.pop(); renderBoards(); save();
+});
+const fs = document.getElementById('fs');
+if (document.fullscreenEnabled && !OFFICE) {
+  fs.hidden = false;
+  fs.addEventListener('click', () => {
+    try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) {}
+  });
+}
+addEventListener('resize', layout);
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(lastBoard); } });
+
+/* ---------- start ---------- */
+if (OFFICE) {
+  document.body.classList.add('office');
+  state = fresh(); renderBoards();
+  const sc = document.createElement('script');
+  sc.src = 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js';
+  sc.onload = () => Office.onReady(() => {
+    officeReady = true;
+    let raw = null;
+    try { raw = Office.context.document.settings.get(KEY); } catch (e) {}
+    state = load(raw, fresh); state.erase = false; renderBoards();
+  });
+  document.head.appendChild(sc);
+} else {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) {}
+  state = load(raw, demo); state.erase = false; renderBoards();
+}
+}
+</script>
+</body>
+</html>
