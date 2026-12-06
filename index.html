@@ -274,6 +274,7 @@ function down(e, i) {
   if (b.loop) { msg(i, 'Press Edit to write on this board'); return; }
   if (v.cur || e.button > 0) return;
   e.preventDefault();
+  checkSize(i);
   try { v.cv.setPointerCapture(e.pointerId); } catch (err) {}
   if (!b.strokes.length) { b.refW = v.W; b.refH = v.H; v.tl = 0; if (i === 0) { state.sample = false; note(); } }
   const now = e.timeStamp || performance.now();
@@ -319,6 +320,12 @@ function sizeView(i) {
   ghost(i);
   if (state.boards[i].loop && v.play) { rebuildCache(i); kick(); } else redraw(i);
 }
+function checkSize(i) {
+  const v = views[i]; if (!v || v.cur) return;
+  const r = v.wrap.getBoundingClientRect();
+  if (r.width && r.height && (Math.abs(r.width - v.W) > 1 || Math.abs(r.height - v.H) > 1)) sizeView(i);
+}
+const checkAll = () => views.forEach((v, i) => checkSize(i));
 function makeView(i) {
   const el = boardsEl.children[i], cv = el.querySelector('.ink'), gh = el.querySelector('.gh'), cache = document.createElement('canvas');
   const v = { el, cv, gh, cache, ctx: cv.getContext('2d'), gctx: gh.getContext('2d'), cctx: cache.getContext('2d'), wrap: el.querySelector('.cv'), st: el.querySelector('.st'), hint: el.querySelector('.hint'), msg: el.querySelector('.msg'), prog: el.querySelector('.prog'), loopB: el.querySelector('.lp'), spdB: el.querySelector('.sp'), undoB: el.querySelector('.un'), W: 0, H: 0, tl: dur(state.boards[i]), lastReal: 0, cur: null, play: null };
@@ -398,7 +405,10 @@ if (document.fullscreenEnabled && !OFFICE) {
     try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); } catch (e) {}
   });
 }
-addEventListener('resize', layout);
+addEventListener('resize', () => { layout(); checkAll(); });
+addEventListener('focus', checkAll);
+document.addEventListener('visibilitychange', checkAll);
+setInterval(checkAll, 500);
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(lastBoard); } });
 
 /* ---------- start ---------- */
@@ -412,6 +422,8 @@ if (OFFICE) {
     let raw = null;
     try { raw = Office.context.document.settings.get(KEY); } catch (e) {}
     state = load(raw, fresh); state.erase = false; renderBoards();
+    try { Office.context.document.addHandlerAsync(Office.EventType.ActiveViewChanged, () => { renderBoards(); setTimeout(checkAll, 300); }); } catch (e) {}
+    setTimeout(checkAll, 300); setTimeout(checkAll, 1500);
   });
   document.head.appendChild(sc);
 } else {
